@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Scan {
+  id          String    @id @default(cuid())
+  patientId   String    @default("demo-patient")
+  clinicId    String    @default("demo-clinic")
+  status      String    @default("pending") // pending | completed | failed
+  images      String    @default("")        // comma-separated data URLs (SQLite has no scalar list)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  notifications Notification[]
+  thread        Thread?
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String                           // recipient (clinic id / user id)
+  type      String   @default("scan_completed") // scan_completed | message | system
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  scanId    String?
+  createdAt DateTime @default(now())
+
+  scan Scan? @relation(fields: [scanId], references: [id])
+
+  @@index([userId, read])
+  @@index([createdAt])
+}
+
+model Thread {
+  id        String    @id @default(cuid())
+  patientId String
+  clinicId  String    @default("demo-clinic")
+  scanId    String?   @unique
+  messages  Message[]
+  updatedAt DateTime  @updatedAt
+  createdAt DateTime  @default(now())
+
+  scan Scan? @relation(fields: [scanId], references: [id])
+
+  @@index([patientId])
+  @@index([clinicId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  threadId  String
+  content   String
+  sender    String   // patient | dentist
+  createdAt DateTime @default(now())
+  thread    Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+}
