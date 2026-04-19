@@ -64,3 +64,42 @@ button {
 .ds-pulse-glow {
   animation: ds-pulse-glow 2s ease-in-out infinite;
 }
+
+/* ── Animated emoji pose guide ── */
+@keyframes ds-emoji-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+@keyframes ds-emoji-turn-left {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  50%      { transform: rotate(-8deg) translateX(-2px); }
+}
+@keyframes ds-emoji-turn-right {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  50%      { transform: rotate(8deg) translateX(2px); }
+}
+@keyframes ds-emoji-tilt-up {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(-15deg); }
+}
+@keyframes ds-emoji-tilt-down {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(15deg); }
+}
+@keyframes ds-emoji-mouth {
+  0%, 100% { ry: 4; }
+  50%      { ry: 6; }
+}
+@keyframes ds-emoji-blink {
+  0%, 42%, 44%, 100% { r: 2; }
+  43%                { r: 0.5; }
+}
+@keyframes ds-emoji-arrow-bounce {
+  0%, 100% { opacity: 0.5; transform: translateX(0); }
+  50%      { opacity: 1; transform: translateX(-3px); }
+}
+.ds-emoji-bob     { animation: ds-emoji-bob 2s ease-in-out infinite; }
+.ds-emoji-left    { animation: ds-emoji-turn-left 2.5s ease-in-out infinite; transform-origin: center; }
+.ds-emoji-right   { animation: ds-emoji-turn-right 2.5s ease-in-out infinite; transform-origin: center; }
+.ds-emoji-up      { animation: ds-emoji-tilt-up 2.5s ease-in-out infinite; transform-origin: center bottom; }
+.ds-emoji-down    { animation: ds-emoji-tilt-down 2.5s ease-in-out infinite; transform-origin: center top; }

@@ -221,9 +221,13 @@ export default function ScanningFlow() {
         const centerBrightness = centerSum / centerPx;
         const edgeBrightness = (totalSum - centerSum) / (pixels - centerPx);
 
-        // Face detection — moderate threshold for usability.
+        // Face detection — per-view strictness. Front is strict (first
+        // impression matters), lower teeth is lenient (hard angle).
         const faceDelta = Math.abs(centerBrightness - edgeBrightness);
-        const faceDetected = faceDelta > 10;
+        const faceThreshold = expectedPose === "center" ? 14
+          : expectedPose === "down" ? 6
+          : 10;
+        const faceDetected = faceDelta > faceThreshold;
 
         // Pose detection via centre-of-mass bias.
         const comX = weightTotal > 0 ? weightX / weightTotal : w / 2;
@@ -235,16 +239,18 @@ export default function ScanningFlow() {
         // frame are swapped relative to the user. We compare against the
         // *user's* perspective, so "user turns left" → their face moves to
         // screen-right in the raw feed.
-        // Pose thresholds are intentionally loose — the brightness CoM
-        // heuristic has limited precision, especially for left/right where
-        // the face barely shifts the centroid. Just enough to nudge users.
+        // Per-view pose strictness:
+        //   Front  → strict centering (must be well-centered for a good baseline)
+        //   L/R    → gentle horizontal bias (CoM barely shifts for head turns)
+        //   Upper  → moderate upward tilt
+        //   Lower  → lenient (hardest angle, chin-down is awkward)
         let poseOk = false;
         switch (expectedPose) {
-          case "center": poseOk = normX > 0.30 && normX < 0.70 && normY > 0.30 && normY < 0.70; break;
-          case "left":   poseOk = normX > 0.46; break; // very gentle bias
+          case "center": poseOk = normX > 0.35 && normX < 0.65 && normY > 0.35 && normY < 0.65; break;
+          case "left":   poseOk = normX > 0.46; break;
           case "right":  poseOk = normX < 0.54; break;
           case "up":     poseOk = normY < 0.50; break;
-          case "down":   poseOk = normY > 0.40; break;
+          case "down":   poseOk = true; break; // lenient — just need face detected + stable
         }
 
         const prev = prevBrightnessRef.current;
@@ -531,49 +537,71 @@ export default function ScanningFlow() {
                   </g>
                 )}
 
-                {/* Left profile: facing LEFT on screen (mirrored camera — user turns left, silhouette faces left) */}
+                {/* Left 3/4 view (~40°): head turned left, both eyes visible, nose shifted */}
                 {currentPose.dir === "left" && (
                   <g stroke="rgba(255,255,255,0.5)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none">
-                    {/* Back of skull */}
-                    <path d="M180,110 Q195,115 202,140 Q206,165 204,190" strokeDasharray="4 3" />
-                    {/* Top of head to forehead */}
-                    <path d="M180,110 Q145,100 120,115 L115,128" strokeDasharray="4 3" />
-                    {/* Forehead → brow → nose bridge → nose tip */}
-                    <path d="M115,128 L112,145 Q110,150 114,155 L108,160 Q100,170 102,180 Q104,188 112,192" strokeDasharray="4 3" />
-                    {/* Upper lip → mouth → chin → jawline */}
-                    <path d="M112,192 L120,198 Q124,200 122,206 Q120,212 125,218 L130,230 Q135,248 150,258" strokeDasharray="4 3" />
-                    {/* Jawline back to neck */}
-                    <path d="M150,258 Q175,248 192,230 Q202,215 204,190" strokeDasharray="4 3" />
-                    {/* Eye (side view) */}
-                    <path d="M122,150 Q116,148 112,152 Q116,155 122,153" stroke="rgba(255,255,255,0.4)" strokeDasharray="2 2" />
-                    {/* Ear */}
-                    <path d="M182,160 Q192,162 195,178 Q192,195 185,198 Q180,195 182,180" strokeDasharray="3 3" />
-                    {/* Neck + shoulder hint */}
-                    <path d="M150,258 L145,285 Q130,295 90,305" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
-                    <path d="M204,190 Q206,220 200,260 L195,285 Q210,295 240,305" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
+                    {/* Cranium — asymmetric, left side narrower */}
+                    <path d="M145,108 C108,108 88,135 88,168" strokeDasharray="4 3" />
+                    <path d="M145,108 C185,110 210,135 210,168" strokeDasharray="4 3" />
+                    {/* Jaw — left side shorter (closer), right wider (further) */}
+                    <path d="M88,168 L88,195 Q92,235 115,255 Q132,268 142,270" strokeDasharray="4 3" />
+                    <path d="M210,168 L210,200 Q207,240 185,258 Q170,268 155,270" strokeDasharray="4 3" />
+                    {/* Chin */}
+                    <path d="M142,270 Q148,273 155,270" strokeDasharray="4 3" />
+                    {/* Near eye (left — larger) */}
+                    <path d="M100,172 Q110,165 122,172 Q110,178 100,172" stroke="rgba(255,255,255,0.4)" strokeDasharray="2 2" />
+                    {/* Far eye (right — smaller, compressed) */}
+                    <path d="M158,174 Q165,170 172,174 Q165,177 158,174" stroke="rgba(255,255,255,0.35)" strokeDasharray="2 2" />
+                    {/* Eyebrows */}
+                    <path d="M98,164 Q110,157 124,163" stroke="rgba(255,255,255,0.3)" strokeDasharray="2 3" />
+                    <path d="M156,167 Q164,163 174,167" stroke="rgba(255,255,255,0.25)" strokeDasharray="2 3" />
+                    {/* Nose — shifted left, prominent bridge */}
+                    <path d="M130,178 L125,200" stroke="rgba(255,255,255,0.3)" strokeDasharray="2 3" />
+                    <path d="M116,205 Q122,210 130,207 Q135,210 138,205" stroke="rgba(255,255,255,0.35)" strokeDasharray="2 2" />
+                    {/* Open mouth — shifted left */}
+                    <ellipse cx="130" cy="232" rx="18" ry="10" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" strokeDasharray="0" />
+                    <path d="M115,229 Q130,225 145,229" stroke="rgba(255,255,255,0.4)" strokeWidth="0.8" fill="none" />
+                    {/* Near ear (left) — hidden by head turn */}
+                    {/* Far ear (right) — visible */}
+                    <path d="M210,168 Q222,170 224,185 Q222,200 216,203 Q212,200 210,192" strokeDasharray="3 3" />
+                    {/* Cheek contour */}
+                    <path d="M100,190 Q105,210 108,230" stroke="rgba(255,255,255,0.2)" strokeDasharray="2 3" />
+                    {/* Neck + shoulders */}
+                    <path d="M132,270 L130,295 Q108,302 75,310" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
+                    <path d="M165,270 L168,295 Q192,302 225,310" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
                   </g>
                 )}
 
-                {/* Right profile: facing RIGHT on screen (mirrored — user turns right, silhouette faces right) */}
+                {/* Right 3/4 view (~40°): head turned right, mirror of left */}
                 {currentPose.dir === "right" && (
                   <g stroke="rgba(255,255,255,0.5)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none">
-                    {/* Back of skull */}
-                    <path d="M120,110 Q105,115 98,140 Q94,165 96,190" strokeDasharray="4 3" />
-                    {/* Top of head to forehead */}
-                    <path d="M120,110 Q155,100 180,115 L185,128" strokeDasharray="4 3" />
-                    {/* Forehead → brow → nose bridge → nose tip */}
-                    <path d="M185,128 L188,145 Q190,150 186,155 L192,160 Q200,170 198,180 Q196,188 188,192" strokeDasharray="4 3" />
-                    {/* Upper lip → mouth → chin → jawline */}
-                    <path d="M188,192 L180,198 Q176,200 178,206 Q180,212 175,218 L170,230 Q165,248 150,258" strokeDasharray="4 3" />
-                    {/* Jawline back to neck */}
-                    <path d="M150,258 Q125,248 108,230 Q98,215 96,190" strokeDasharray="4 3" />
-                    {/* Eye (side view — small triangle) */}
-                    <path d="M178,150 Q184,148 188,152 Q184,155 178,153" stroke="rgba(255,255,255,0.4)" strokeDasharray="2 2" />
-                    {/* Ear */}
-                    <path d="M118,160 Q108,162 105,178 Q108,195 115,198 Q120,195 118,180" strokeDasharray="3 3" />
-                    {/* Neck + shoulder hint */}
-                    <path d="M150,258 L155,285 Q170,295 210,305" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
-                    <path d="M96,190 Q94,220 100,260 L105,285 Q90,295 60,305" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
+                    {/* Cranium — right side narrower */}
+                    <path d="M155,108 C192,108 212,135 212,168" strokeDasharray="4 3" />
+                    <path d="M155,108 C115,110 90,135 90,168" strokeDasharray="4 3" />
+                    {/* Jaw */}
+                    <path d="M212,168 L212,195 Q208,235 185,255 Q168,268 158,270" strokeDasharray="4 3" />
+                    <path d="M90,168 L90,200 Q93,240 115,258 Q130,268 145,270" strokeDasharray="4 3" />
+                    <path d="M158,270 Q152,273 145,270" strokeDasharray="4 3" />
+                    {/* Near eye (right — larger) */}
+                    <path d="M178,172 Q190,165 200,172 Q190,178 178,172" stroke="rgba(255,255,255,0.4)" strokeDasharray="2 2" />
+                    {/* Far eye (left — smaller) */}
+                    <path d="M128,174 Q135,170 142,174 Q135,177 128,174" stroke="rgba(255,255,255,0.35)" strokeDasharray="2 2" />
+                    {/* Eyebrows */}
+                    <path d="M176,164 Q190,157 202,163" stroke="rgba(255,255,255,0.3)" strokeDasharray="2 3" />
+                    <path d="M126,167 Q136,163 144,167" stroke="rgba(255,255,255,0.25)" strokeDasharray="2 3" />
+                    {/* Nose shifted right */}
+                    <path d="M170,178 L175,200" stroke="rgba(255,255,255,0.3)" strokeDasharray="2 3" />
+                    <path d="M162,205 Q168,210 175,207 Q180,210 184,205" stroke="rgba(255,255,255,0.35)" strokeDasharray="2 2" />
+                    {/* Open mouth shifted right */}
+                    <ellipse cx="170" cy="232" rx="18" ry="10" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" strokeDasharray="0" />
+                    <path d="M155,229 Q170,225 185,229" stroke="rgba(255,255,255,0.4)" strokeWidth="0.8" fill="none" />
+                    {/* Far ear (left) */}
+                    <path d="M90,168 Q78,170 76,185 Q78,200 84,203 Q88,200 90,192" strokeDasharray="3 3" />
+                    {/* Cheek contour */}
+                    <path d="M200,190 Q195,210 192,230" stroke="rgba(255,255,255,0.2)" strokeDasharray="2 3" />
+                    {/* Neck + shoulders */}
+                    <path d="M168,270 L170,295 Q192,302 225,310" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
+                    <path d="M135,270 L132,295 Q108,302 75,310" strokeDasharray="3 4" stroke="rgba(255,255,255,0.25)" />
                   </g>
                 )}
 
@@ -674,10 +702,179 @@ export default function ScanningFlow() {
                 )}
               </svg>
 
-              {/* Pose badge (top-right). */}
-              <div className="absolute right-3 top-12 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-white backdrop-blur">
-                <PoseArrowIcon />
-                <span className="text-[11px] font-medium">{currentPose.text}</span>
+              {/* Animated emoji pose mini-guide (top-right corner). */}
+              <div className="absolute right-2 top-10 flex flex-col items-center gap-1 rounded-xl bg-black/60 px-2.5 py-2.5 backdrop-blur shadow-lg">
+                <svg
+                  width="52" height="52" viewBox="0 0 52 52" aria-hidden
+                  className={
+                    currentPose.dir === "center" ? "ds-emoji-bob"
+                    : currentPose.dir === "left" ? "ds-emoji-left"
+                    : currentPose.dir === "right" ? "ds-emoji-right"
+                    : currentPose.dir === "up" ? "ds-emoji-up"
+                    : "ds-emoji-down"
+                  }
+                >
+                  {currentPose.dir === "center" && (
+                    <g>
+                      {/* Head */}
+                      <circle cx="26" cy="24" r="18" fill="#FFD93D" stroke="#E8A317" strokeWidth="1.5" />
+                      {/* Hair swoosh */}
+                      <path d="M10,16 Q16,6 26,5 Q36,6 42,16" fill="#8B5E3C" stroke="#6B4226" strokeWidth="0.8" />
+                      {/* Blush */}
+                      <ellipse cx="14" cy="26" rx="4" ry="2.5" fill="rgba(255,130,130,0.3)" />
+                      <ellipse cx="38" cy="26" rx="4" ry="2.5" fill="rgba(255,130,130,0.3)" />
+                      {/* Eyes — blink animation via CSS class on r */}
+                      <circle cx="19" cy="22" r="2.2" fill="#333">
+                        <animate attributeName="r" values="2.2;0.5;2.2" dur="4s" repeatCount="indefinite" keyTimes="0;0.025;0.05" />
+                      </circle>
+                      <circle cx="33" cy="22" r="2.2" fill="#333">
+                        <animate attributeName="r" values="2.2;0.5;2.2" dur="4s" repeatCount="indefinite" keyTimes="0;0.025;0.05" />
+                      </circle>
+                      {/* Eye shine */}
+                      <circle cx="20" cy="21" r="0.8" fill="white" />
+                      <circle cx="34" cy="21" r="0.8" fill="white" />
+                      {/* Nose */}
+                      <ellipse cx="26" cy="27" rx="1.5" ry="1" fill="#E8A317" />
+                      {/* Animated open mouth — pulses open/close */}
+                      <ellipse cx="26" cy="33" rx="7" ry="4" fill="#333">
+                        <animate attributeName="ry" values="4;6;4" dur="2s" repeatCount="indefinite" />
+                      </ellipse>
+                      {/* Upper teeth */}
+                      <path d="M20,31.5 Q26,30 32,31.5" stroke="white" strokeWidth="1" fill="none" />
+                      {/* Neck */}
+                      <rect x="22" y="41" width="8" height="6" rx="2" fill="#FFD93D" stroke="#E8A317" strokeWidth="0.5" />
+                    </g>
+                  )}
+
+                  {currentPose.dir === "left" && (
+                    <g>
+                      {/* 3/4 view turned ~40° left: both eyes visible, nose shifted left, face asymmetric */}
+                      <ellipse cx="23" cy="24" rx="17" ry="18" fill="#FFD93D" stroke="#E8A317" strokeWidth="1.5" />
+                      {/* Hair — slightly asymmetric */}
+                      <path d="M8,15 Q14,5 24,4 Q36,5 40,14 Q42,20 39,22" fill="#8B5E3C" stroke="#6B4226" strokeWidth="0.8" />
+                      {/* Far eye (smaller — further away) */}
+                      <circle cx="30" cy="21" r="1.5" fill="#333">
+                        <animate attributeName="r" values="1.5;0.3;1.5" dur="4s" repeatCount="indefinite" keyTimes="0;0.025;0.05" />
+                      </circle>
+                      <circle cx="30.5" cy="20.3" r="0.5" fill="white" />
+                      {/* Near eye (larger — closer) */}
+                      <circle cx="17" cy="21" r="2.2" fill="#333">
+                        <animate attributeName="r" values="2.2;0.4;2.2" dur="4s" repeatCount="indefinite" keyTimes="0;0.025;0.05" />
+                      </circle>
+                      <circle cx="18" cy="20" r="0.7" fill="white" />
+                      {/* Eyebrows */}
+                      <path d="M13,16 Q17,13 21,15" stroke="#6B4226" strokeWidth="1.2" fill="none" />
+                      <path d="M27,17 Q30,15 33,17" stroke="#6B4226" strokeWidth="1" fill="none" />
+                      {/* Nose — shifted left */}
+                      <path d="M14,24 Q11,27 15,29" stroke="#E8A317" strokeWidth="1.5" fill="none" />
+                      {/* Blush on near cheek */}
+                      <ellipse cx="13" cy="28" rx="3.5" ry="2" fill="rgba(255,130,130,0.3)" />
+                      {/* Open mouth — shifted left, both lips visible */}
+                      <ellipse cx="19" cy="34" rx="7" ry="3.5" fill="#333">
+                        <animate attributeName="ry" values="3.5;5;3.5" dur="2s" repeatCount="indefinite" />
+                      </ellipse>
+                      <path d="M13,33 Q19,31 25,33" stroke="white" strokeWidth="0.8" fill="none" />
+                      {/* Ear peeking on right side */}
+                      <ellipse cx="40" cy="24" rx="2.5" ry="4.5" fill="#FFCE45" stroke="#E8A317" strokeWidth="0.8" />
+                      {/* Jawline hint on right */}
+                      <path d="M36,32 Q38,36 36,40" stroke="#E8A317" strokeWidth="0.6" fill="none" />
+                      {/* Bouncing arrow left */}
+                      <g>
+                        <polygon points="1,24 7,19 7,29" fill="rgba(255,255,255,0.8)">
+                          <animate attributeName="opacity" values="0.4;1;0.4" dur="1.5s" repeatCount="indefinite" />
+                        </polygon>
+                        <animateTransform attributeName="transform" type="translate" values="0,0;-3,0;0,0" dur="1.5s" repeatCount="indefinite" />
+                      </g>
+                    </g>
+                  )}
+
+                  {currentPose.dir === "right" && (
+                    <g>
+                      {/* 3/4 view turned ~40° right: mirror of left */}
+                      <ellipse cx="29" cy="24" rx="17" ry="18" fill="#FFD93D" stroke="#E8A317" strokeWidth="1.5" />
+                      <path d="M44,15 Q38,5 28,4 Q16,5 12,14 Q10,20 13,22" fill="#8B5E3C" stroke="#6B4226" strokeWidth="0.8" />
+                      {/* Far eye (smaller) */}
+                      <circle cx="22" cy="21" r="1.5" fill="#333">
+                        <animate attributeName="r" values="1.5;0.3;1.5" dur="4s" repeatCount="indefinite" keyTimes="0;0.025;0.05" />
+                      </circle>
+                      <circle cx="22.5" cy="20.3" r="0.5" fill="white" />
+                      {/* Near eye (larger) */}
+                      <circle cx="35" cy="21" r="2.2" fill="#333">
+                        <animate attributeName="r" values="2.2;0.4;2.2" dur="4s" repeatCount="indefinite" keyTimes="0;0.025;0.05" />
+                      </circle>
+                      <circle cx="36" cy="20" r="0.7" fill="white" />
+                      {/* Eyebrows */}
+                      <path d="M31,16 Q35,13 39,15" stroke="#6B4226" strokeWidth="1.2" fill="none" />
+                      <path d="M19,17 Q22,15 25,17" stroke="#6B4226" strokeWidth="1" fill="none" />
+                      {/* Nose shifted right */}
+                      <path d="M38,24 Q41,27 37,29" stroke="#E8A317" strokeWidth="1.5" fill="none" />
+                      {/* Blush */}
+                      <ellipse cx="39" cy="28" rx="3.5" ry="2" fill="rgba(255,130,130,0.3)" />
+                      {/* Open mouth shifted right */}
+                      <ellipse cx="33" cy="34" rx="7" ry="3.5" fill="#333">
+                        <animate attributeName="ry" values="3.5;5;3.5" dur="2s" repeatCount="indefinite" />
+                      </ellipse>
+                      <path d="M27,33 Q33,31 39,33" stroke="white" strokeWidth="0.8" fill="none" />
+                      {/* Ear on left */}
+                      <ellipse cx="12" cy="24" rx="2.5" ry="4.5" fill="#FFCE45" stroke="#E8A317" strokeWidth="0.8" />
+                      <path d="M16,32 Q14,36 16,40" stroke="#E8A317" strokeWidth="0.6" fill="none" />
+                      {/* Bouncing arrow right */}
+                      <g>
+                        <polygon points="51,24 45,19 45,29" fill="rgba(255,255,255,0.8)">
+                          <animate attributeName="opacity" values="0.4;1;0.4" dur="1.5s" repeatCount="indefinite" />
+                        </polygon>
+                        <animateTransform attributeName="transform" type="translate" values="0,0;3,0;0,0" dur="1.5s" repeatCount="indefinite" />
+                      </g>
+                    </g>
+                  )}
+
+                  {currentPose.dir === "up" && (
+                    <g>
+                      {/* Face tilted back — wide open mouth, nostrils visible */}
+                      <ellipse cx="26" cy="22" rx="17" ry="15" fill="#FFD93D" stroke="#E8A317" strokeWidth="1.5" />
+                      <path d="M11,14 Q18,5 26,4 Q34,5 41,14" fill="#8B5E3C" stroke="#6B4226" strokeWidth="0.8" />
+                      {/* Squinted eyes from tilt */}
+                      <path d="M18,18 Q21,16 24,18" stroke="#333" strokeWidth="1.5" fill="none" />
+                      <path d="M28,18 Q31,16 34,18" stroke="#333" strokeWidth="1.5" fill="none" />
+                      {/* Nostrils */}
+                      <circle cx="23" cy="24" r="1.8" fill="#E8A317" />
+                      <circle cx="29" cy="24" r="1.8" fill="#E8A317" />
+                      {/* Wide animated mouth */}
+                      <ellipse cx="26" cy="34" rx="9" ry="6" fill="#333">
+                        <animate attributeName="ry" values="6;8;6" dur="2s" repeatCount="indefinite" />
+                      </ellipse>
+                      {/* Upper teeth arc */}
+                      <path d="M18,32 Q26,28 34,32" stroke="white" strokeWidth="1.2" fill="none" />
+                      {/* Arrow up */}
+                      <polygon points="26,0 22,6 30,6" fill="rgba(255,255,255,0.8)">
+                        <animate attributeName="opacity" values="0.4;1;0.4" dur="1.5s" repeatCount="indefinite" />
+                      </polygon>
+                    </g>
+                  )}
+
+                  {currentPose.dir === "down" && (
+                    <g>
+                      {/* Face tilted down — forehead big, open mouth */}
+                      <ellipse cx="26" cy="26" rx="17" ry="16" fill="#FFD93D" stroke="#E8A317" strokeWidth="1.5" />
+                      <path d="M11,16 Q18,7 26,6 Q34,7 41,16" fill="#8B5E3C" stroke="#6B4226" strokeWidth="0.8" />
+                      {/* Hooded eyes from tilt */}
+                      <path d="M18,22 Q21,20 24,22" stroke="#333" strokeWidth="1.5" fill="none" />
+                      <path d="M28,22 Q31,20 34,22" stroke="#333" strokeWidth="1.5" fill="none" />
+                      <ellipse cx="26" cy="27" rx="1.5" ry="1" fill="#E8A317" />
+                      {/* Wide animated mouth */}
+                      <ellipse cx="26" cy="36" rx="9" ry="5" fill="#333">
+                        <animate attributeName="ry" values="5;7;5" dur="2s" repeatCount="indefinite" />
+                      </ellipse>
+                      {/* Lower teeth arc */}
+                      <path d="M18,38 Q26,42 34,38" stroke="white" strokeWidth="1.2" fill="none" />
+                      {/* Arrow down */}
+                      <polygon points="26,50 22,44 30,44" fill="rgba(255,255,255,0.8)">
+                        <animate attributeName="opacity" values="0.4;1;0.4" dur="1.5s" repeatCount="indefinite" />
+                      </polygon>
+                    </g>
+                  )}
+                </svg>
+                <span className="text-[10px] font-medium text-white leading-tight text-center max-w-[64px]">{currentPose.text}</span>
               </div>
 
               {/* Quality chip (top-center). */}
